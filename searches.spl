@@ -1,0 +1,24 @@
+`comment("Project 3 SIEM lab - Lone Star Freight Lines (fictional)")`
+`comment("Data: lsfl_dispatch_auth.csv, LSFL-Dispatch sign-in log, Nov 30 - Dec 6, 2026")`
+`comment("Tool: Splunk Enterprise. Index: main. Source type: csv. Time range: All time.")`
+
+`comment("1. Overview - count of every event type and status")`
+index=main sourcetype=csv | stats count by event status
+
+`comment("2. Failed logins by source address and user - finds the noisy outside address")`
+index=main event=login status=failure | stats count by src_ip user | sort -count
+
+`comment("3. Brute-force / password-spray detection - 10+ failures from one address in 5 minutes")`
+`comment("   Saved as the alert: LSFL Brute Force - Failed Logins by Source IP (hourly, fires on > 0 results)")`
+`comment("   MITRE ATT&CK: T1110 Brute Force, T1110.003 Password Spraying")`
+index=main event=login status=failure | bin _time span=5m | stats count dc(user) as users_targeted by _time src_ip | where count>=10
+
+`comment("4. Accounts where repeated failures turned into a success")`
+index=main event=login | stats count(eval(status="failure")) as fails count(eval(status="success")) as successes values(src_ip) as ips by user | where fails>=10 AND successes>=1
+
+`comment("5. Successful logins from outside the US - shows the script user agent")`
+`comment("   MITRE ATT&CK: T1078 Valid Accounts")`
+index=main event=login status=success src_country!="US" | table _time user src_ip src_country user_agent session_id
+
+`comment("6. The attacker's full session - timeline for the write-up")`
+index=main session_id=S1069 | sort _time | table _time user src_ip event detail
