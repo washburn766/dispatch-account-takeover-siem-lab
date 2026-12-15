@@ -22,3 +22,8 @@ index=main event=login status=success src_country!="US" | table _time user src_i
 
 `comment("6. The attacker's full session - timeline for the write-up")`
 index=main session_id=S1069 | sort _time | table _time user src_ip event detail
+
+`comment("7. Both log sources together - every outside address in the web app log and the Windows sign-in log")`
+`comment("   Normalizes src_ip/Source_Network_Address and user/Account_Name so one stats covers both")`
+`comment("   Windows log: lsfl_windows_security.csv, sourcetype lsfl:wineventlog:security (synthetic)")`
+index=main (sourcetype=csv event=login) OR (sourcetype="lsfl:wineventlog:security" EventCode IN (4624,4625)) | eval src=coalesce(src_ip, Source_Network_Address), account=coalesce(user, Account_Name), system=if(sourcetype=="csv","LSFL-Dispatch web app","Windows RDP"), outcome=if(status=="failure" OR EventCode=="4625","failure","success") | where NOT cidrmatch("10.0.0.0/8", src) AND src!="127.0.0.1" | stats count(eval(outcome=="failure")) as failures count(eval(outcome=="success")) as successes min(_time) as first_seen max(_time) as last_seen values(account) as accounts by src system | sort first_seen | eval first_seen=strftime(first_seen,"%Y-%m-%d %H:%M:%S"), last_seen=strftime(last_seen,"%Y-%m-%d %H:%M:%S")

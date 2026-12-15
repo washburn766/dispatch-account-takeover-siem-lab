@@ -2,7 +2,7 @@
 
 **Scenario:** Lone Star Freight Lines (fictional) · **Tool:** Splunk Enterprise · **Focus:** detection, investigation, alerting
 
-> This is a hands-on lab built on a synthetic log. The company, users and events are made up, and every outside IP address comes from ranges reserved for documentation (RFC 5737), so nothing here points at a real network.
+> This is a hands-on lab built on synthetic logs. The company, users and events are made up, and every outside IP address comes from ranges reserved for documentation (RFC 5737), so nothing here points at a real network.
 
 ---
 
@@ -17,20 +17,22 @@ The question for this lab: **using one week of sign-in and activity logs, can a 
 | Item | Detail |
 |---|---|
 | SIEM | Splunk Enterprise (60-day trial), installed locally |
-| Log | [`lsfl_dispatch_auth.csv`](lsfl_dispatch_auth.csv), 1,382 events, Nov 30 to Dec 6, 2026 |
+| Log 1 | [`lsfl_dispatch_auth.csv`](lsfl_dispatch_auth.csv): LSFL-Dispatch web app sign-ins and activity, 1,382 events, Nov 30 to Dec 6, 2026 |
+| Log 2 | [`lsfl_windows_security.csv`](lsfl_windows_security.csv): Windows Security sign-in events (4624 success, 4625 failure) from the office PCs, 242 events, same week |
 | Fields | timestamp, user, src_ip, src_country, event, status, reason, user_agent, session_id, detail |
 | Users | 11 dispatch and operations accounts, office network 10.20.1.x |
-| Searches | [`searches.spl`](searches.spl), six SPL searches with notes |
+| Searches | [`searches.spl`](searches.spl), seven SPL searches with notes |
 
 ## What I did
 
-1. Installed Splunk Enterprise and loaded the CSV through Add Data, using the `csv` source type, the file's timestamp column as event time, and the `main` index.
+1. Installed Splunk Enterprise and loaded the web app log through Add Data, using the `csv` source type, the file's timestamp column as event time, and the `main` index.
 2. Ran six searches, moving from a broad overview to a single attacker session.
-3. Saved the brute-force search as a scheduled alert and confirmed it fired.
-4. Built a one-page dashboard of the three views that matter most.
-5. Built a timeline of the attack and mapped it to MITRE ATT&CK.
+3. Added a second source, the office PCs' Windows sign-in events (sourcetype `lsfl:wineventlog:security`), and wrote a seventh search that covers both logs at once.
+4. Saved the brute-force search as a scheduled alert and confirmed it fired.
+5. Built a one-page dashboard of the three views that matter most.
+6. Built a timeline of the attack and mapped it to MITRE ATT&CK.
 
-### The six searches
+### The searches
 
 | # | Search | What it showed |
 |---|---|---|
@@ -40,6 +42,7 @@ The question for this lab: **using one week of sign-in and activity logs, can a 
 | 4 | Accounts where failures turned into a success | **jdispatch:** 50 failures, 7 successes, from 3 addresses, one of them never seen failing (198.51.100.77) |
 | 5 | Successful logins from outside the US | One: jdispatch from **198.51.100.77 (Romania)**, user agent `python-requests/2.31`, session **S1069** |
 | 6 | Everything in session S1069 | The attacker's full 16-minute visit (timeline below) |
+| 7 | Every outside address across **both** logs | 203.0.113.45 hit **Windows remote desktop** on the dispatch PC first (28 failures), then the web app (79 failures); 198.51.100.77 made the one successful login |
 
 ![Overview](screenshots/01-overview.png)
 ![Failed logins by source](screenshots/02-failed-logins-by-ip.png)
@@ -47,6 +50,7 @@ The question for this lab: **using one week of sign-in and activity logs, can a 
 ![Failures then success](screenshots/04-failures-then-success.png)
 ![Foreign login](screenshots/05-foreign-login.png)
 ![Attacker session](screenshots/06-attacker-session.png)
+![Both log sources](screenshots/09-cross-source-search.png)
 
 ### The alert
 
@@ -72,6 +76,7 @@ I built a one-page Splunk dashboard, **LSFL Dispatch Logins**, so the week can b
 
 | Time | Source | What happened |
 |---|---|---|
+| 2:02 to 2:07 AM | 203.0.113.45 | Remote desktop (RDP) attempts on the dispatch PC, LSFL-DISP-01: 28 failures as administrator, admin, jdispatch and ops_admin. All blocked. |
 | 2:10 to 2:14 AM | 203.0.113.45 | Password spray (3 wrong passwords against all 11 accounts), then brute force (46 more against `jdispatch`): 79 failures in under 5 minutes, all from a Python script |
 | 2:18:51 | 198.51.100.77 (RO) | Successful login as `jdispatch`, 4 minutes after the last failure, from a new address |
 | 2:20 to 2:24 | 198.51.100.77 | Viewed loads LSFL-44120, 44121 and 44188 |
@@ -82,6 +87,7 @@ I built a one-page Splunk dashboard, **LSFL Dispatch Logins**, so the week can b
 
 ### What it means
 
+- **The attacker tried remote desktop first.** Three minutes after 28 failed RDP logins on the dispatch PC, the same address moved to the web app. Only the search across both logs shows this, and it means the dispatch PC accepted remote desktop connections from the internet.
 - **The attacker guessed the jdispatch password, then switched addresses to use it.** The guessing came from one IP and the login from another, which can defeat a rule that only watches failures followed by success from the same address.
 - **A script, not a person, logged in.** Every legitimate login in the week used Chrome on Windows. `python-requests` in the user agent is a strong signal on its own.
 - **This is a freight-fraud pattern.** Reassigning loads to an unknown carrier is how double-brokering and cargo theft start, and a driver roster typically holds names and contact details that can be used for further fraud. The password change bought the attacker time.
@@ -91,7 +97,8 @@ I built a one-page Splunk dashboard, **LSFL Dispatch Logins**, so the week can b
 
 | Technique | ID | Evidence |
 |---|---|---|
-| Brute Force | T1110 | 46 failures against jdispatch in under 5 minutes |
+| Brute Force | T1110 | 46 failures against jdispatch in under 5 minutes, plus 28 failed RDP logins on LSFL-DISP-01 |
+| External Remote Services | T1133 | Remote desktop on the dispatch PC reachable from the internet and targeted directly |
 | Password Spraying | T1110.003 | 3 attempts against each of 11 accounts from one address |
 | Valid Accounts | T1078 | Successful login with the guessed jdispatch password |
 | Account Access Removal | T1531 | Password changed to lock the real dispatcher out |
@@ -105,7 +112,8 @@ I built a one-page Splunk dashboard, **LSFL Dispatch Logins**, so the week can b
 | 3 | **Block logins from outside the US** unless approved in advance | The takeover login came from Romania |
 | 4 | **Second approval to reassign a load to a new carrier** | Directly stops the fraud step, even with a stolen account |
 | 5 | **Alert on driver roster exports** and on script user agents | The week's only roster export and only script logins all came from the attacker |
-| 6 | Reset `jdispatch`, review loads 44188 and 44190, notify affected drivers | Incident cleanup for this event |
+| 6 | **Close remote desktop to the internet** (allow it only through a VPN) | The attacker's first attempt was RDP straight to the dispatch PC |
+| 7 | Reset `jdispatch`, review loads 44188 and 44190, notify affected drivers | Incident cleanup for this event |
 
 ## Files
 
@@ -115,6 +123,7 @@ project-3-siem-lab/
 ├── dashboard.xml
 ├── searches.spl
 ├── lsfl_dispatch_auth.csv
+├── lsfl_windows_security.csv
 └── screenshots/
     ├── 01-overview.png
     ├── 02-failed-logins-by-ip.png
@@ -123,10 +132,11 @@ project-3-siem-lab/
     ├── 05-foreign-login.png
     ├── 06-attacker-session.png
     ├── 07-triggered-alert.png
-    └── 08-dashboard.png
+    ├── 08-dashboard.png
+    └── 09-cross-source-search.png
 ```
 
 ## Next steps
 
-- Add a second log source (Windows sign-in events) and a search that spans both
+- Extend the brute-force alert to cover the Windows log, so RDP guessing fires it too
 - Repeat searches 2 and 4 in SQL (SQLite) to show the same analysis outside a SIEM
