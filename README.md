@@ -22,6 +22,7 @@ The question for this lab: **using one week of sign-in and activity logs, can a 
 | Fields | timestamp, user, src_ip, src_country, event, status, reason, user_agent, session_id, detail |
 | Users | 11 dispatch and operations accounts, office network 10.20.1.x |
 | Searches | [`searches.spl`](searches.spl), eight SPL searches with notes |
+| SQL | [`sql-searches.sql`](sql-searches.sql), searches 2 and 4 rewritten for SQLite |
 
 ## What I did
 
@@ -29,8 +30,9 @@ The question for this lab: **using one week of sign-in and activity logs, can a 
 2. Ran six searches, moving from a broad overview to a single attacker session.
 3. Added a second source, the office PCs' Windows sign-in events (sourcetype `lsfl:wineventlog:security`), and wrote a seventh search that covers both logs at once.
 4. Saved the brute-force search as a scheduled alert and confirmed it fired.
-5. Built a one-page dashboard of the three views that matter most.
-6. Built a timeline of the attack and mapped it to MITRE ATT&CK.
+5. Repeated searches 2 and 4 in SQL (SQLite) to confirm the findings outside the SIEM.
+6. Built a one-page dashboard of the three views that matter most.
+7. Built a timeline of the attack and mapped it to MITRE ATT&CK.
 
 ### The searches
 
@@ -75,6 +77,20 @@ I built a one-page Splunk dashboard, **LSFL Dispatch Logins**, so the week can b
 | Successful logins from outside the US | The single takeover login: jdispatch from 198.51.100.77 (RO) with a `python-requests` user agent |
 
 ![Dashboard](screenshots/08-dashboard.png)
+
+### The same analysis in SQL
+
+To show the findings don't depend on Splunk, I loaded the web app log into SQLite and rewrote searches 2 and 4 in [`sql-searches.sql`](sql-searches.sql). Both return exactly what Splunk did:
+
+| Search | Splunk (SPL) | SQL |
+|---|---|---|
+| 2. Failed logins by source and user | `stats count by src_ip user` | `GROUP BY src_ip, user` |
+| 4. Failures that turned into a success | `count(eval(...))` + `where fails>=10 AND successes>=1` | `SUM(status = 'failure')` + `HAVING fails >= 10 AND successes >= 1` |
+
+- **Search 2:** the same 19 rows, led by 203.0.113.45 with 49 failures on jdispatch and 3 on each other user.
+- **Search 4:** the same single account, jdispatch, with 50 failures, 7 successes and 3 addresses.
+
+To run it: `sqlite3 lsfl.db` in this folder, then `.read sql-searches.sql`.
 
 ## Findings
 
@@ -128,6 +144,7 @@ project-3-siem-lab/
 ├── README.md
 ├── dashboard.xml
 ├── searches.spl
+├── sql-searches.sql
 ├── lsfl_dispatch_auth.csv
 ├── lsfl_windows_security.csv
 └── screenshots/
@@ -143,6 +160,3 @@ project-3-siem-lab/
     └── 10-alert-both-sources.png
 ```
 
-## Next steps
-
-- Repeat searches 2 and 4 in SQL (SQLite) to show the same analysis outside a SIEM
