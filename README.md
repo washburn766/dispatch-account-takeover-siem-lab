@@ -21,7 +21,7 @@ The question for this lab: **using one week of sign-in and activity logs, can a 
 | Log 2 | [`lsfl_windows_security.csv`](lsfl_windows_security.csv): Windows Security sign-in events (4624 success, 4625 failure) from the office PCs, 242 events, same week |
 | Fields | timestamp, user, src_ip, src_country, event, status, reason, user_agent, session_id, detail |
 | Users | 11 dispatch and operations accounts, office network 10.20.1.x |
-| Searches | [`searches.spl`](searches.spl), seven SPL searches with notes |
+| Searches | [`searches.spl`](searches.spl), eight SPL searches with notes |
 
 ## What I did
 
@@ -54,9 +54,15 @@ The question for this lab: **using one week of sign-in and activity logs, can a 
 
 ### The alert
 
-Search 3 is saved as **LSFL Brute Force - Failed Logins by Source IP**. It runs hourly, fires when it returns any result, and records the hit in Triggered Alerts at High severity. It fired on the Dec 3 attack on its first run. Because this lab replays a past week of data, I disabled the alert after the test so it would not refire on the same event every hour.
+Search 3 is saved as **LSFL Brute Force - Failed Logins by Source IP**. It runs hourly, fires when it returns any result, and records the hit in Triggered Alerts at High severity. It fired on the Dec 3 attack on its first run.
 
 ![Triggered alert](screenshots/07-triggered-alert.png)
+
+**Extended to both logs.** After adding the Windows log, I widened the alert (search 8) to count failed logins from the web app and from Windows remote desktop together, by source address, still 10 or more in 5 minutes. It now fires at **2:00 AM** on the RDP attempts, 10 minutes earlier than the web-app-only version and 18 minutes before the takeover login. Office typos still never reach the threshold.
+
+![Alert across both logs](screenshots/10-alert-both-sources.png)
+
+Because this lab replays a past week of data, I disabled the alert after each test so it would not refire on the same event every hour.
 
 ### The dashboard
 
@@ -133,10 +139,10 @@ project-3-siem-lab/
     ├── 06-attacker-session.png
     ├── 07-triggered-alert.png
     ├── 08-dashboard.png
-    └── 09-cross-source-search.png
+    ├── 09-cross-source-search.png
+    └── 10-alert-both-sources.png
 ```
 
 ## Next steps
 
-- Extend the brute-force alert to cover the Windows log, so RDP guessing fires it too
 - Repeat searches 2 and 4 in SQL (SQLite) to show the same analysis outside a SIEM
