@@ -27,7 +27,8 @@ The question for this lab: **using one week of sign-in and activity logs, can a 
 1. Installed Splunk Enterprise and loaded the CSV through Add Data, using the `csv` source type, the file's timestamp column as event time, and the `main` index.
 2. Ran six searches, moving from a broad overview to a single attacker session.
 3. Saved the brute-force search as a scheduled alert and confirmed it fired.
-4. Built a timeline of the attack and mapped it to MITRE ATT&CK.
+4. Built a one-page dashboard of the three views that matter most.
+5. Built a timeline of the attack and mapped it to MITRE ATT&CK.
 
 ### The six searches
 
@@ -52,6 +53,18 @@ The question for this lab: **using one week of sign-in and activity logs, can a 
 Search 3 is saved as **LSFL Brute Force - Failed Logins by Source IP**. It runs hourly, fires when it returns any result, and records the hit in Triggered Alerts at High severity. It fired on the Dec 3 attack on its first run. Because this lab replays a past week of data, I disabled the alert after the test so it would not refire on the same event every hour.
 
 ![Triggered alert](screenshots/07-triggered-alert.png)
+
+### The dashboard
+
+I built a one-page Splunk dashboard, **LSFL Dispatch Logins**, so the week can be read at a glance. Its source is in [`dashboard.xml`](dashboard.xml).
+
+| Panel | What it shows |
+|---|---|
+| Failed logins over time (per hour) | A flat line of ordinary office typos, then one spike of 79 failures at 2 AM on Dec 3 |
+| Top 5 source addresses | 203.0.113.45 alone accounts for 90.8% of the week's failed logins |
+| Successful logins from outside the US | The single takeover login: jdispatch from 198.51.100.77 (RO) with a `python-requests` user agent |
+
+![Dashboard](screenshots/08-dashboard.png)
 
 ## Findings
 
@@ -99,6 +112,7 @@ Search 3 is saved as **LSFL Brute Force - Failed Logins by Source IP**. It runs 
 ```
 project-3-siem-lab/
 ├── README.md
+├── dashboard.xml
 ├── searches.spl
 ├── lsfl_dispatch_auth.csv
 └── screenshots/
@@ -108,11 +122,11 @@ project-3-siem-lab/
     ├── 04-failures-then-success.png
     ├── 05-foreign-login.png
     ├── 06-attacker-session.png
-    └── 07-triggered-alert.png
+    ├── 07-triggered-alert.png
+    └── 08-dashboard.png
 ```
 
 ## Next steps
 
 - Add a second log source (Windows sign-in events) and a search that spans both
-- Build a Splunk dashboard: failed logins over time, top sources, foreign logins
 - Repeat searches 2 and 4 in SQL (SQLite) to show the same analysis outside a SIEM

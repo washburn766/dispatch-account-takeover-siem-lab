@@ -1,0 +1,30 @@
+<dashboard version="1.1" theme="light">
+  <label>LSFL Dispatch Logins</label>
+  <description>Lone Star Freight Lines (fictional) - LSFL-Dispatch sign-in monitoring, Nov 30 to Dec 6, 2026</description>
+  <row>
+    <panel>
+      <title>Failed logins over time (per hour)</title>
+      <chart>
+        <search><query>index=main event=login status=failure | timechart span=1h count</query><earliest>1796018400</earliest><latest>1796623200</latest></search>
+        <option name="charting.chart">column</option>
+        <option name="charting.legend.placement">none</option>
+        <option name="charting.axisTitleX.text">Time</option>
+        <option name="charting.axisTitleY.text">Failed logins</option>
+      </chart>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <title>Top 5 source addresses by failed logins</title>
+      <table>
+        <search><query>index=main event=login status=failure | top limit=5 src_ip | eval percent=round(percent,1)</query><earliest>1796018400</earliest><latest>1796623200</latest></search>
+      </table>
+    </panel>
+    <panel>
+      <title>Successful logins from outside the US</title>
+      <table>
+        <search><query>index=main event=login status=success src_country!="US" | table _time user src_ip src_country user_agent</query><earliest>1796018400</earliest><latest>1796623200</latest></search>
+      </table>
+    </panel>
+  </row>
+</dashboard>
